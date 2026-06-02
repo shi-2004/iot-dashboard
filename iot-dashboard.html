@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>智能工厂温湿度监控看板</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #0a0e17;
+    color: #e0e6ed;
+    font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* 背景粒子动画 */
+  .bg-particles {
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+    pointer-events: none; z-index: 0;
+    background:
+      radial-gradient(ellipse at 20% 50%, rgba(0,255,255,0.04) 0%, transparent 50%),
+      radial-gradient(ellipse at 80% 20%, rgba(0,100,255,0.04) 0%, transparent 50%),
+      radial-gradient(ellipse at 50% 80%, rgba(100,0,255,0.03) 0%, transparent 50%);
+  }
+
+  .container {
+    position: relative; z-index: 1;
+    max-width: 1400px; margin: 0 auto; padding: 20px;
+  }
+
+  /* 顶部栏 */
+  .header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 16px 24px; margin-bottom: 20px;
+    background: rgba(16,20,40,0.85);
+    border: 1px solid rgba(0,200,255,0.15);
+    border-radius: 12px;
+    backdrop-filter: blur(10px);
+    flex-wrap: wrap; gap: 12px;
+  }
+  .header-left h1 {
+    font-size: 1.5rem; font-weight: 700;
+    background: linear-gradient(90deg, #00d4ff, #7b61ff);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+    letter-spacing: 2px;
+  }
+  .header-left .subtitle {
+    font-size: 0.8rem; color: #5a6a8a; letter-spacing: 1px;
+    margin-top: 2px;
+  }
+  .header-center {
+    font-size: 1.4rem; font-weight: 700;
+    color: #00d4ff;
+    font-family: 'Consolas', 'Courier New', monospace;
+    letter-spacing: 3px;
+    text-shadow: 0 0 12px rgba(0,212,255,0.4);
+    text-align: center;
+  }
+  .header-center .date-part {
+    display: block;
+    font-size: 0.7rem; color: #5a6a8a;
+    letter-spacing: 2px; font-weight: 400;
+  }
+  .header-right {
+    font-size: 0.9rem; color: #7b8fad;
+    padding: 8px 16px;
+    background: rgba(0,200,255,0.06);
+    border: 1px solid rgba(0,200,255,0.12);
+    border-radius: 8px;
+    white-space: nowrap;
+  }
+  .header-right .name {
+    color: #00d4ff; font-weight: 600;
+  }
+
+  /* 数据卡片网格 */
+  .cards-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+    margin-bottom: 20px;
+  }
+
+  .card {
+    background: rgba(16,20,40,0.85);
+    border: 1px solid rgba(0,200,255,0.1);
+    border-radius: 14px;
+    padding: 20px 24px;
+    backdrop-filter: blur(10px);
+    transition: border-color 0.3s, transform 0.3s;
+    position: relative; overflow: hidden;
+  }
+  .card:hover {
+    border-color: rgba(0,200,255,0.3);
+    transform: translateY(-2px);
+  }
+  .card::before {
+    content: '';
+    position: absolute; top: 0; left: 0; width: 4px; height: 100%;
+  }
+  .card:nth-child(1)::before { background: linear-gradient(180deg, #00d4ff, #0066ff); }
+  .card:nth-child(2)::before { background: linear-gradient(180deg, #ff6b6b, #ff3366); }
+  .card:nth-child(3)::before { background: linear-gradient(180deg, #51cf66, #20c997); }
+  .card:nth-child(4)::before { background: linear-gradient(180deg, #ff922b, #ff6b6b); }
+
+  .card-icon {
+    font-size: 1.8rem; margin-bottom: 8px;
+  }
+  .card-title {
+    font-size: 0.8rem; color: #5a6a8a;
+    text-transform: uppercase; letter-spacing: 2px;
+    margin-bottom: 6px;
+  }
+  .card-value {
+    font-size: 2.4rem; font-weight: 700;
+    color: #e0e6ed; letter-spacing: 1px;
+  }
+  .card-value .unit {
+    font-size: 1rem; color: #5a6a8a; font-weight: 400;
+    margin-left: 4px;
+  }
+  .card-status {
+    margin-top: 8px; font-size: 0.78rem;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .status-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+  }
+  .status-dot.normal { background: #51cf66; box-shadow: 0 0 8px #51cf66; }
+  .status-dot.warn  { background: #ff922b; box-shadow: 0 0 8px #ff922b; }
+  .status-dot.danger{ background: #ff6b6b; box-shadow: 0 0 8px #ff6b6b; }
+
+  /* 图表+AI 双栏 */
+  .main-row {
+    display: grid;
+    grid-template-columns: 1fr 380px;
+    gap: 16px;
+  }
+
+  /* 仪表盘行 */
+  .gauges-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 20px;
+  }
+  .gauge-box {
+    background: rgba(16,20,40,0.85);
+    border: 1px solid rgba(0,200,255,0.1);
+    border-radius: 14px; padding: 16px 20px;
+    backdrop-filter: blur(10px);
+    text-align: center;
+  }
+  body.light-mode .gauge-box {
+    background: rgba(255,255,255,0.85);
+    border-color: rgba(0,0,0,0.08);
+    box-shadow: 0 2px 12px rgba(0,0,0,0.04);
+  }
+  .gauge-box .gauge-title {
+    font-size: 0.8rem; color: #5a6a8a;
+    text-transform: uppercase; letter-spacing: 2px;
+    margin-bottom: 4px;
+  }
+  body.light-mode .gauge-box .gauge-title { color: #7a8a9a; }
+  .gauge-chart { width: 100%; height: 220px; }
+
+  .chart-panel, .ai-panel {
+    background: rgba(16,20,40,0.85);
+    border: 1px solid rgba(0,200,255,0.1);
+    border-radius: 14px; padding: 20px;
+    backdrop-filter: blur(10px);
+  }
+
+  .panel-title {
+    font-size: 0.85rem; color: #7b8fad;
+    letter-spacing: 2px; margin-bottom: 14px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .panel-title::before {
+    content: '';
+    display: inline-block; width: 10px; height: 10px;
+    background: #00d4ff; border-radius: 2px;
+  }
+
+  #tempChart { width: 100%; height: 360px; }
+
+  /* AI 问答面板 */
+  .ai-panel {
+    display: flex; flex-direction: column;
+  }
+  .ai-messages {
+    flex: 1; overflow-y: auto; max-height: 300px;
+    margin-bottom: 12px; padding-right: 8px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .ai-messages::-webkit-scrollbar { width: 4px; }
+  .ai-messages::-webkit-scrollbar-track { background: transparent; }
+  .ai-messages::-webkit-scrollbar-thumb { background: rgba(0,200,255,0.2); border-radius: 2px; }
+
+  .msg {
+    padding: 10px 14px; border-radius: 10px;
+    font-size: 0.8rem; line-height: 1.5;
+    max-width: 95%;
+    animation: msgIn 0.3s ease;
+  }
+  @keyframes msgIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+  .msg.user {
+    align-self: flex-end;
+    background: rgba(0,180,255,0.12);
+    border: 1px solid rgba(0,200,255,0.2);
+    color: #c8d6e5;
+  }
+  .msg.ai {
+    align-self: flex-start;
+    background: rgba(120,80,255,0.1);
+    border: 1px solid rgba(120,80,255,0.2);
+    color: #b8c9e0;
+  }
+
+  .ai-input-row {
+    display: flex; gap: 8px;
+  }
+  .ai-input-row input {
+    flex: 1;
+    padding: 10px 14px;
+    background: rgba(0,200,255,0.04);
+    border: 1px solid rgba(0,200,255,0.15);
+    border-radius: 8px; color: #e0e6ed; outline: none;
+    font-size: 0.85rem; transition: border-color 0.3s;
+  }
+  .ai-input-row input:focus {
+    border-color: rgba(0,200,255,0.4);
+  }
+  .ai-input-row input::placeholder { color: #3a4a6a; }
+  .ai-input-row button {
+    padding: 10px 18px;
+    background: linear-gradient(135deg, #00b4d8, #7b61ff);
+    border: none; border-radius: 8px;
+    color: #fff; font-weight: 600; cursor: pointer;
+    font-size: 0.85rem; letter-spacing: 1px;
+    transition: opacity 0.3s;
+    white-space: nowrap;
+  }
+  .ai-input-row button:hover { opacity: 0.85; }
+  .ai-input-row button:active { opacity: 0.7; }
+
+  /* 页脚 */
+  .footer {
+    text-align: center; padding: 20px 0 10px;
+    color: #2a3a5a; font-size: 0.75rem; letter-spacing: 1px;
+  }
+
+  /* 主题切换按钮 */
+  .theme-toggle {
+    position: fixed; top: 24px; right: 24px; z-index: 100;
+    width: 42px; height: 42px;
+    border-radius: 50%;
+    border: 1px solid rgba(0,200,255,0.2);
+    background: rgba(16,20,40,0.85);
+    color: #ffd43b;
+    font-size: 1.2rem;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    backdrop-filter: blur(10px);
+    transition: all 0.3s;
+    box-shadow: 0 0 16px rgba(0,212,255,0.08);
+  }
+  .theme-toggle:hover {
+    border-color: rgba(0,200,255,0.5);
+    box-shadow: 0 0 24px rgba(0,212,255,0.18);
+    transform: scale(1.08);
+  }
+  body.light-mode .theme-toggle {
+    background: rgba(255,255,255,0.85);
+    border-color: rgba(0,0,0,0.12);
+    color: #f08c00;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+  }
+  body.light-mode .theme-toggle:hover {
+    border-color: rgba(240,140,0,0.5);
+    box-shadow: 0 0 20px rgba(240,140,0,0.2);
+  }
+
+  /* ======================= 浅色模式 ======================= */
+  body.light-mode {
+    background: #e8ecf1;
+    color: #1a1f36;
+  }
+  body.light-mode .bg-particles {
+    background:
+      radial-gradient(ellipse at 20% 50%, rgba(0,150,200,0.06) 0%, transparent 50%),
+      radial-gradient(ellipse at 80% 20%, rgba(100,120,220,0.05) 0%, transparent 50%),
+      radial-gradient(ellipse at 50% 80%, rgba(140,100,220,0.04) 0%, transparent 50%);
+  }
+  body.light-mode .header {
+    background: rgba(255,255,255,0.85);
+    border-color: rgba(0,0,0,0.08);
+    box-shadow: 0 2px 16px rgba(0,0,0,0.04);
+  }
+  body.light-mode .header-left h1 {
+    background: linear-gradient(90deg, #0077b6, #5a3fcf);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  body.light-mode .header-left .subtitle { color: #7a8a9a; }
+  body.light-mode .header-center { color: #0077b6; text-shadow: 0 0 12px rgba(0,119,182,0.15); }
+  body.light-mode .header-center .date-part { color: #7a8a9a; }
+  body.light-mode .header-right {
+    color: #556a7a;
+    background: rgba(0,0,0,0.03);
+    border-color: rgba(0,0,0,0.08);
+  }
+  body.light-mode .header-right .name { color: #0077b6; }
+  body.light-mode .card {
+    background: rgba(255,255,255,0.85);
+    border-color: rgba(0,0,0,0.08);
+    box-shadow: 0 2px 12px rgba(0,0,0,0.04);
+  }
+  body.light-mode .card:hover { border-color: rgba(0,120,200,0.3); }
+  body.light-mode .card-title { color: #7a8a9a; }
+  body.light-mode .card-value { color: #1a1f36; }
+  body.light-mode .card-value .unit { color: #7a8a9a; }
+  body.light-mode .chart-panel,
+  body.light-mode .ai-panel {
+    background: rgba(255,255,255,0.85);
+    border-color: rgba(0,0,0,0.08);
+    box-shadow: 0 2px 12px rgba(0,0,0,0.04);
+  }
+  body.light-mode .panel-title { color: #556a7a; }
+  body.light-mode .panel-title::before { background: #0077b6; }
+  body.light-mode .msg.user {
+    background: rgba(0,120,200,0.08);
+    border-color: rgba(0,120,200,0.18);
+    color: #1a1f36;
+  }
+  body.light-mode .msg.ai {
+    background: rgba(100,80,220,0.06);
+    border-color: rgba(100,80,220,0.15);
+    color: #2a2f46;
+  }
+  body.light-mode .ai-input-row input {
+    background: rgba(0,0,0,0.03);
+    border-color: rgba(0,0,0,0.12);
+    color: #1a1f36;
+  }
+  body.light-mode .ai-input-row input:focus { border-color: rgba(0,120,200,0.4); }
+  body.light-mode .ai-input-row input::placeholder { color: #9aaaba; }
+  body.light-mode .footer { color: #8a9aaa; }
+  body.light-mode .ai-messages::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.12); }
+
+  /* 响应式 */
+  @media (max-width: 1024px) {
+    .cards-row { grid-template-columns: repeat(2, 1fr); }
+    .main-row  { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 640px) {
+    .container { padding: 10px; }
+    .cards-row { grid-template-columns: 1fr 1fr; gap: 10px; }
+    .card { padding: 14px 16px; }
+    .card-value { font-size: 1.6rem; }
+    .header { padding: 12px 16px; }
+    .header-left h1 { font-size: 1.1rem; }
+    .header-right { font-size: 0.72rem; padding: 6px 10px; }
+    #tempChart { height: 260px; }
+    .ai-messages { max-height: 200px; }
+    .gauges-row { grid-template-columns: 1fr; }
+    .gauge-chart { height: 180px; }
+    .theme-toggle { top: 10px; right: 10px; width: 36px; height: 36px; font-size: 1rem; }
+  }
+</style>
+</head>
+<body>
+
+<button class="theme-toggle" id="themeToggle" title="切换深浅色模式">☀️</button>
+
+<div class="bg-particles"></div>
+<div class="container">
+
+  <!-- ===== 顶部栏 ===== -->
+  <div class="header">
+    <div class="header-left">
+      <h1>🏭 智能工厂温湿度监控看板</h1>
+      <div class="subtitle">SMART FACTORY · ENVIRONMENT MONITORING SYSTEM</div>
+    </div>
+    <div class="header-center" id="liveClock">
+      <span class="time-part">--:--:--</span>
+      <span class="date-part">----年--月--日 星期-</span>
+    </div>
+    <div class="header-right">
+      作品：<span class="name">石金</span> - 物联网应用技术
+    </div>
+  </div>
+
+  <!-- ===== 数据卡片 ===== -->
+  <div class="cards-row">
+    <div class="card">
+      <div class="card-icon">🌡️</div>
+      <div class="card-title">车间温度</div>
+      <div class="card-value" id="temp1">--<span class="unit">°C</span></div>
+      <div class="card-status" id="status1">
+        <span class="status-dot normal"></span> <span>正常</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-icon">💧</div>
+      <div class="card-title">车间湿度</div>
+      <div class="card-value" id="hum1">--<span class="unit">%RH</span></div>
+      <div class="card-status" id="status2">
+        <span class="status-dot normal"></span> <span>正常</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-icon">📦</div>
+      <div class="card-title">仓库温度</div>
+      <div class="card-value" id="temp2">--<span class="unit">°C</span></div>
+      <div class="card-status" id="status3">
+        <span class="status-dot normal"></span> <span>正常</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-icon">🌿</div>
+      <div class="card-title">仓库湿度</div>
+      <div class="card-value" id="hum2">--<span class="unit">%RH</span></div>
+      <div class="card-status" id="status4">
+        <span class="status-dot normal"></span> <span>正常</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 湿度仪表盘 ===== -->
+  <div class="gauges-row">
+    <div class="gauge-box">
+      <div class="gauge-title">💧 车间湿度仪表</div>
+      <div class="gauge-chart" id="gauge1"></div>
+    </div>
+    <div class="gauge-box">
+      <div class="gauge-title">🌿 仓库湿度仪表</div>
+      <div class="gauge-chart" id="gauge2"></div>
+    </div>
+  </div>
+
+  <!-- ===== 图表 + AI ===== -->
+  <div class="main-row">
+    <div class="chart-panel">
+      <div class="panel-title">📈 温度趋势 · 最近 20 条记录（秒级刷新）</div>
+      <div id="tempChart"></div>
+    </div>
+
+    <div class="ai-panel">
+      <div class="panel-title">🤖 AI 数据分析助手</div>
+      <div class="ai-messages" id="aiMessages">
+        <div class="msg ai">
+          👋 你好！我是工厂数据分析助手。你可以问我当前环境状态、数据趋势、预警建议等问题。
+        </div>
+      </div>
+      <div class="ai-input-row">
+        <input type="text" id="aiInput" placeholder="输入问题，例如：当前温度是否正常？" />
+        <button id="aiSend">发送</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    © 2026 Smart Factory IoT Platform · 数据实时刷新中 · 模拟仿真系统
+  </div>
+</div>
+
+<script>
+// ===================== 主题切换 =====================
+const themeToggle = document.getElementById('themeToggle');
+const body = document.body;
+
+// 从 localStorage 读取保存的主题
+if (localStorage.getItem('iot-theme') === 'light') {
+  body.classList.add('light-mode');
+  themeToggle.textContent = '🌙';
+}
+
+themeToggle.addEventListener('click', () => {
+  const isLight = body.classList.toggle('light-mode');
+  themeToggle.textContent = isLight ? '🌙' : '☀️';
+  localStorage.setItem('iot-theme', isLight ? 'light' : 'dark');
+  updateChart();
+  updateGauges();
+});
+
+// ===================== 数据模拟 =====================
+const MAX_HISTORY = 20;
+
+// 模拟数据生成
+function randTemp()  { return (20 + Math.random() * 10).toFixed(1); }  // 20~30°C
+function randHum()   { return (40 + Math.random() * 40).toFixed(1); }  // 40~80%RH
+
+let currentData = {
+  temp1: +randTemp(), hum1: +randHum(),
+  temp2: +randTemp(), hum2: +randHum()
+};
+
+let tempHistory = [];
+// 预填满历史数据
+for (let i = 0; i < MAX_HISTORY; i++) {
+  tempHistory.push({
+    time: new Date(Date.now() - (MAX_HISTORY - i) * 1000),
+    temp1: +randTemp(),
+    temp2: +randTemp()
+  });
+}
+
+// 卡牌更新
+function updateCards() {
+  document.getElementById('temp1').innerHTML = currentData.temp1.toFixed(1) + '<span class="unit">°C</span>';
+  document.getElementById('hum1').innerHTML  = currentData.hum1.toFixed(1)  + '<span class="unit">%RH</span>';
+  document.getElementById('temp2').innerHTML = currentData.temp2.toFixed(1) + '<span class="unit">°C</span>';
+  document.getElementById('hum2').innerHTML  = currentData.hum2.toFixed(1)  + '<span class="unit">%RH</span>';
+
+  // 状态判断
+  const statuses = [
+    { el: 'status1', val: currentData.temp1, type: 'temp' },
+    { el: 'status2', val: currentData.hum1,  type: 'hum' },
+    { el: 'status3', val: currentData.temp2, type: 'temp' },
+    { el: 'status4', val: currentData.hum2,  type: 'hum' },
+  ];
+  statuses.forEach(s => {
+    const dot = document.getElementById(s.el).querySelector('.status-dot');
+    const txt = document.getElementById(s.el).querySelector('span:last-child');
+    dot.className = 'status-dot';
+    if (s.type === 'temp') {
+      if (s.val < 27) { dot.classList.add('normal'); txt.textContent = '正常'; }
+      else if (s.val < 29) { dot.classList.add('warn'); txt.textContent = '偏高'; }
+      else { dot.classList.add('danger'); txt.textContent = '过高'; }
+    } else {
+      if (s.val >= 45 && s.val <= 70) { dot.classList.add('normal'); txt.textContent = '正常'; }
+      else if (s.val < 45) { dot.classList.add('warn'); txt.textContent = '偏低'; }
+      else { dot.classList.add('danger'); txt.textContent = '过高'; }
+    }
+  });
+}
+
+// ===================== ECharts =====================
+const chartDom = document.getElementById('tempChart');
+const myChart = echarts.init(chartDom, null, { devicePixelRatio: window.devicePixelRatio || 1 });
+
+// 仪表盘
+const gauge1Dom = document.getElementById('gauge1');
+const gauge2Dom = document.getElementById('gauge2');
+const gaugeChart1 = echarts.init(gauge1Dom, null, { devicePixelRatio: window.devicePixelRatio || 1 });
+const gaugeChart2 = echarts.init(gauge2Dom, null, { devicePixelRatio: window.devicePixelRatio || 1 });
+
+function makeGaugeOption(value, label) {
+  const lt = isLight();
+  return {
+    series: [{
+      type: 'gauge',
+      startAngle: 210,
+      endAngle: -30,
+      min: 0,
+      max: 100,
+      center: ['50%', '55%'],
+      radius: '88%',
+      splitNumber: 10,
+      axisLine: {
+        show: true,
+        lineStyle: {
+          width: 20,
+          color: [
+            [0.3, '#51cf66'],
+            [0.7, '#ffd43b'],
+            [1, '#ff6b6b']
+          ]
+        }
+      },
+      pointer: {
+        icon: 'path://M12.8,0.7l12,40.1H0.7L12.8,0.7z',
+        length: '70%',
+        width: 8,
+        offsetCenter: [0, '-10%'],
+        itemStyle: { color: lt ? '#333' : '#c8d6e5' }
+      },
+      axisTick: {
+        length: 10,
+        lineStyle: { color: 'auto', width: 1.5 }
+      },
+      splitLine: {
+        length: 22,
+        lineStyle: { color: 'auto', width: 3 }
+      },
+      axisLabel: {
+        color: lt ? '#556a7a' : '#7b8fad',
+        fontSize: 10,
+        distance: 18,
+        formatter: '{value}'
+      },
+      title: {
+        offsetCenter: [0, '82%'],
+        fontSize: 13,
+        color: lt ? '#1a1f36' : '#e0e6ed'
+      },
+      detail: {
+        fontSize: 28,
+        fontWeight: 'bold',
+        offsetCenter: [0, '44%'],
+        valueAnimation: true,
+        formatter: '{value} %RH',
+        color: lt ? '#1a1f36' : '#e0e6ed'
+      },
+      data: [{ value: value, name: label }]
+    }]
+  };
+}
+
+function updateGauges() {
+  gaugeChart1.setOption(makeGaugeOption(currentData.hum1, '车间湿度'));
+  gaugeChart2.setOption(makeGaugeOption(currentData.hum2, '仓库湿度'));
+}
+
+function isLight() { return document.body.classList.contains('light-mode'); }
+
+function updateChart() {
+  const times  = tempHistory.map(d => {
+    const t = new Date(d.time);
+    return t.getHours().toString().padStart(2,'0') + ':' +
+           t.getMinutes().toString().padStart(2,'0') + ':' +
+           t.getSeconds().toString().padStart(2,'0');
+  });
+  const temps1 = tempHistory.map(d => d.temp1);
+  const temps2 = tempHistory.map(d => d.temp2);
+  const lt = isLight();
+
+  const option = {
+    tooltip: {
+      trigger: 'axis',
+      backgroundColor: lt ? 'rgba(255,255,255,0.95)' : 'rgba(10,14,23,0.95)',
+      borderColor: lt ? 'rgba(0,0,0,0.12)' : 'rgba(0,200,255,0.2)',
+      textStyle: { color: lt ? '#1a1f36' : '#c8d6e5', fontSize: 12 },
+      formatter: function(params) {
+        return params.map(p =>
+          `${p.marker} ${p.seriesName}: <b>${p.value}°C</b>`
+        ).join('<br/>');
+      }
+    },
+    legend: {
+      data: ['车间温度', '仓库温度'],
+      textStyle: { color: lt ? '#556a7a' : '#5a6a8a', fontSize: 11 },
+      top: 0,
+    },
+    grid: { top: 32, right: 20, bottom: 24, left: 44 },
+    xAxis: {
+      type: 'category',
+      data: times,
+      axisLine: { lineStyle: { color: lt ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.06)' } },
+      axisTick: { show: false },
+      axisLabel: { color: lt ? '#7a8a9a' : '#4a5a7a', fontSize: 10, rotate: 30 },
+    },
+    yAxis: {
+      type: 'value',
+      name: '°C',
+      min: 15,
+      max: 35,
+      splitLine: { lineStyle: { color: lt ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.04)' } },
+      axisLabel: { color: lt ? '#7a8a9a' : '#4a5a7a', fontSize: 10 },
+      nameTextStyle: { color: lt ? '#7a8a9a' : '#4a5a7a', fontSize: 10 },
+    },
+    series: [
+      {
+        name: '车间温度',
+        type: 'line',
+        data: temps1,
+        smooth: true,
+        symbol: 'circle',
+        symbolSize: 6,
+        lineStyle: { color: '#00b4d8', width: 2.5, shadowBlur: lt ? 0 : 10, shadowColor: 'rgba(0,212,255,0.3)' },
+        itemStyle: { color: '#00b4d8' },
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: lt ? 'rgba(0,180,216,0.18)' : 'rgba(0,212,255,0.15)' },
+            { offset: 1, color: lt ? 'rgba(0,180,216,0)' : 'rgba(0,212,255,0)' }
+          ])
+        }
+      },
+      {
+        name: '仓库温度',
+        type: 'line',
+        data: temps2,
+        smooth: true,
+        symbol: 'diamond',
+        symbolSize: 6,
+        lineStyle: { color: '#2d9c4e', width: 2.5, shadowBlur: lt ? 0 : 10, shadowColor: 'rgba(81,207,102,0.3)' },
+        itemStyle: { color: '#2d9c4e' },
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: lt ? 'rgba(45,156,78,0.15)' : 'rgba(81,207,102,0.12)' },
+            { offset: 1, color: lt ? 'rgba(45,156,78,0)' : 'rgba(81,207,102,0)' }
+          ])
+        }
+      }
+    ]
+  };
+  myChart.setOption(option, true);
+}
+
+// 实时时钟
+function updateClock() {
+  const now = new Date();
+  const days = ['日','一','二','三','四','五','六'];
+  const timeStr = now.getHours().toString().padStart(2,'0') + ':' +
+                  now.getMinutes().toString().padStart(2,'0') + ':' +
+                  now.getSeconds().toString().padStart(2,'0');
+  const dateStr = now.getFullYear() + '年' +
+                  (now.getMonth()+1).toString().padStart(2,'0') + '月' +
+                  now.getDate().toString().padStart(2,'0') + '日 星期' +
+                  days[now.getDay()];
+  document.querySelector('#liveClock .time-part').textContent = timeStr;
+  document.querySelector('#liveClock .date-part').textContent = dateStr;
+}
+updateClock();
+
+// 每秒刷新
+setInterval(() => {
+  // 生成新数据
+  currentData.temp1 = +randTemp();
+  currentData.hum1  = +randHum();
+  currentData.temp2 = +randTemp();
+  currentData.hum2  = +randHum();
+
+  // 追加历史
+  tempHistory.push({
+    time: new Date(),
+    temp1: currentData.temp1,
+    temp2: currentData.temp2
+  });
+  if (tempHistory.length > MAX_HISTORY) tempHistory.shift();
+
+  updateCards();
+  updateChart();
+  updateGauges();
+  updateClock();
+}, 1000);
+
+// ===================== AI 问答模拟 =====================
+const aiMessages = document.getElementById('aiMessages');
+const aiInput    = document.getElementById('aiInput');
+const aiSend     = document.getElementById('aiSend');
+
+const aiResponses = {
+  '温度': '当前车间温度 ' + currentData.temp1.toFixed(1) + '°C，仓库温度 ' + currentData.temp2.toFixed(1) + '°C。系统判断：' +
+          (currentData.temp1 < 27 ? '车间温度处于正常范围，设备运行稳定。' : '车间温度偏高，建议检查通风系统。'),
+  '湿度': '当前车间湿度 ' + currentData.hum1.toFixed(1) + '%RH，仓库湿度 ' + currentData.hum2.toFixed(1) + '%RH。' +
+          (currentData.hum1 >= 45 && currentData.hum1 <= 70 ? '湿度在标准范围内，无需干预。' : '湿度偏离标准区间，请关注。'),
+  '正常': '根据当前传感器数据分析，所有指标均在正常范围内，生产线可安全运行。',
+  '建议': '建议每 2 小时巡检一次温湿度传感器，确保数据采集精度。如遇异常波动，系统会自动发出预警通知。',
+  '预警': '当温度超过 28°C 或湿度超过 70%RH 时，系统将自动触发黄色预警；超过 30°C 或 80%RH 时触发红色预警。',
+  '趋势': '近 20 秒温度波动在正常范围内，未检测到异常趋势。系统持续监控中，请放心。',
+  '默认': '收到您的问题。当前工厂环境数据：车间温度 ' + currentData.temp1.toFixed(1) + '°C，湿度 ' + currentData.hum1.toFixed(1) +
+          '%RH；仓库温度 ' + currentData.temp2.toFixed(1) + '°C，湿度 ' + currentData.hum2.toFixed(1) + '%RH。系统运行状态正常。'
+};
+
+function addMessage(text, type) {
+  const div = document.createElement('div');
+  div.className = 'msg ' + type;
+  div.textContent = text;
+  aiMessages.appendChild(div);
+  aiMessages.scrollTop = aiMessages.scrollHeight;
+}
+
+function getAIResponse(question) {
+  // 模拟延迟
+  const delay = 600 + Math.random() * 800;
+  return new Promise(resolve => {
+    setTimeout(() => {
+      const q = question.toLowerCase();
+      for (const [key, answer] of Object.entries(aiResponses)) {
+        if (q.includes(key)) {
+          // 实时更新答案中的数值
+          if (key === '温度') {
+            resolve('当前车间温度 ' + currentData.temp1.toFixed(1) + '°C，仓库温度 ' + currentData.temp2.toFixed(1) + '°C。' +
+                    (currentData.temp1 < 27 ? '车间温度处于正常范围，设备运行稳定。' : '车间温度偏高，建议检查通风系统。'));
+            return;
+          }
+          if (key === '湿度') {
+            resolve('当前车间湿度 ' + currentData.hum1.toFixed(1) + '%RH，仓库湿度 ' + currentData.hum2.toFixed(1) + '%RH。' +
+                    (currentData.hum1 >= 45 && currentData.hum1 <= 70 ? '湿度在标准范围内，无需干预。' : '湿度偏离标准区间，请关注。'));
+            return;
+          }
+          resolve(answer);
+          return;
+        }
+      }
+      resolve(aiResponses['默认']);
+    }, delay);
+  });
+}
+
+async function handleSend() {
+  const question = aiInput.value.trim();
+  if (!question) return;
+  aiInput.value = '';
+  addMessage(question, 'user');
+
+  // 显示"思考中..."
+  const thinking = document.createElement('div');
+  thinking.className = 'msg ai';
+  thinking.textContent = '⏳ 分析中...';
+  thinking.id = 'thinking-msg';
+  aiMessages.appendChild(thinking);
+  aiMessages.scrollTop = aiMessages.scrollHeight;
+
+  const answer = await getAIResponse(question);
+  document.getElementById('thinking-msg')?.remove();
+  addMessage(answer, 'ai');
+}
+
+aiSend.addEventListener('click', handleSend);
+aiInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter') handleSend();
+});
+
+// ===================== 初始渲染 =====================
+updateCards();
+updateChart();
+updateGauges();
+myChart.resize();
+
+// 窗口缩放时图表自适应
+window.addEventListener('resize', () => {
+  myChart.resize();
+  gaugeChart1.resize();
+  gaugeChart2.resize();
+});
+</script>
+</body>
+</html>
